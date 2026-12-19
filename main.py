@@ -34,7 +34,8 @@ def _struct(n):
     for v in range(1, n + 1):
         lt[v] = (1 << v) - 2
         gt[v] = full & ~((1 << (v + 1)) - 1)
-    s = (peers, units, full, lt, gt)
+    pdeg = tuple(len(p) for p in peers)
+    s = (peers, units, full, lt, gt, pdeg)
     _CACHE[n] = s
     return s
 
@@ -99,19 +100,19 @@ def _propagate(dom, stack, peers, units, full, adj):
             return True
 
 
-def _search(dom, stack, peers, units, full, adj):
+def _search(dom, stack, peers, units, full, adj, deg):
     if not _propagate(dom, stack, peers, units, full, adj):
         return None
     best = -1
     bc = 1 << 30
+    bd = -1
     for c, d in enumerate(dom):
         if d & (d - 1):
             k = d.bit_count()
-            if k < bc:
+            if k < bc or (k == bc and deg[c] > bd):
                 bc = k
+                bd = deg[c]
                 best = c
-                if k == 2:
-                    break
     if best < 0:
         return dom
     d = dom[best]
@@ -120,7 +121,7 @@ def _search(dom, stack, peers, units, full, adj):
         d ^= bit
         nd = dom[:]
         nd[best] = bit
-        res = _search(nd, [best], peers, units, full, adj)
+        res = _search(nd, [best], peers, units, full, adj, deg)
         if res is not None:
             return res
     return None
@@ -138,7 +139,7 @@ def solve(data: bytes) -> str:
         n = nums[pos]
         k = nums[pos + 1]
         pos += 2
-        peers, units, full, lt, gt = _struct(n)
+        peers, units, full, lt, gt, pdeg = _struct(n)
         nn = n * n
         dom = [full] * nn
         for i in range(nn):
@@ -157,7 +158,10 @@ def solve(data: bytes) -> str:
             b = r2 * n + c2
             adj[a].append((a, b))
             adj[b].append((a, b))
-        sol = _search(dom, list(range(nn)), peers, units, full, adj)
+        deg = list(pdeg)
+        for c in range(nn):
+            deg[c] += len(adj[c])
+        sol = _search(dom, list(range(nn)), peers, units, full, adj, deg)
         if sol is None:
             sol = dom
         for r in range(n):
